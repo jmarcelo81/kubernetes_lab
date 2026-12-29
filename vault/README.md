@@ -2,9 +2,8 @@
 
 ## 1. What it is
 
-I'm using HashiCorp Vault for secrets management. The long-term goal is dynamic, short-lived secrets generated on demand rather than static credentials sitting around indefinitely.
-
-Initially, this is the foundation that future pipeline and app secrets will be built on top of.
+HashiCorp Vault, the source of every application secret in the cluster. I'm using HashiCorp Vault for secrets management.
+The long-term goal is dynamic, short-lived secrets generated on demand rather than static credentials sitting around indefinitely. This will be performed on the new lab where I will deploy kubernetes on Proxmox Nodes. 
 
 ## 2. Facts
 
@@ -16,9 +15,13 @@ Initially, this is the foundation that future pipeline and app secrets will be b
 - **Node:** pinned to `kube002`
 - **Exposure:** internal only (no public DNS A record — see section 6)
 
-## 3. Deployment mode and design
+## 3. Deployment Mode and Design
 
-I deployed Vault in production mode with Raft integrated storage, rather than dev mode, to mimic a real-world setup and actually learn what matters operationally — this is part of becoming a security-conscious SRE, not just getting a UI to load.
+Deployed in Production mode rather than dev mode, to practice real operations. One Raft node is not HA. TLS ends at Traefik; the in-cluster listener is plain HTTP. Metrics are unauthenticated on the internal listener for Prometheus.
+
+`terraform/vault/` creates the Kubernetes auth backend, a read-only policy and a role bound to the `external-secrets` ServiceAccount.
+
+The idea is to mimic a real-world setup and actually learn what matters operationally — this is part of becoming a security-conscious SRE, not just getting a UI to load.
 
 Shamir's Secret Sharing splits the root encryption key into 5 shares, requiring any 3 of them to unseal Vault. This matters because no single key holder (or single leaked key) can unseal Vault alone. It removes any single point of compromise. Unsealing is separate from authentication, though: unsealing just lets Vault start operating on its encrypted storage; you still need a valid login (root token or, now, my userpass account) to actually do anything once it's unsealed.
 
@@ -81,24 +84,30 @@ kubectl exec -n vault -it vault-0 -- vault operator unseal
 
 ## 5. Gotchas
 
-**A) Image tag override.** The chart's default app version points at Vault Enterprise (2.0.2), not OSS. Had to explicitly set `tag: 1.21.2` to get the correct edition.
-
-**B) `kubectl exec` has no auth context.** Being logged into the Vault UI as root in the browser doesn't carry over to a `kubectl exec` session against the pod. Each is a completely separate authentication context. A one-off command like `vault auth enable userpass` run directly via `kubectl exec` failed with a 403, even while authenticated in the UI.
-
-Fix: drop into an interactive shell in the pod and explicitly export the root token there before running any Vault CLI commands:
-
-```bash
-kubectl exec -n vault -it vault-0 -- sh
-export VAULT_TOKEN="<root-token>"
-vault auth enable userpass
-```
+- **`kv_mount_path` defaults to `kv`** in `variables.tf`, but the store reads `secret`. Pass `-var kv_mount_path=secret` or change the default.
+- **The chart may default to Vault Enterprise.** Keep the image tag pinned to 1.21.2.
+- **`kubectl exec` does not share the browser login.** Export `VAULT_TOKEN` in the pod shell.
+- **Sealed after every reboot.** Unseal, then restart ESO.
+- **Verify writes** after `vault kv put`.
 
 ## 6. Access model
 
 Vault is internal-only by design — it holds real secrets, so it shouldn't be reachable from the public internet at all.
 
-## 7. What's next
+## 7. What's next - New Lab
 
 - Replace the full-admin policy with scoped, least-privilege policies once I better understand which paths/engines I actually need day-to-day
 - Investigate true HA (3+ node Raft quorum) when hardware allows
 - Integrate Vault into the update pipeline for my website and for PerfectSpot (my questionnaire app), and move toward dynamic secrets rather than static ones
+
+## 8. Backup before teardown
+
+Take a Raft snapshot with a root or suitably privileged token. Restoring needs the **original unseal keys**, so store both offline and never in Git.
+
+```bash
+kubectl -n vault exec -it vault-0 -- sh
+export VAULT_TOKEN='<token>'
+vault operator raft snapshot save /tmp/vault.snap
+exit
+kubectl -n vault cp vault-0:/tmp/vault.snap ./vault.snap
+```

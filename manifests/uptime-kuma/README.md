@@ -59,11 +59,10 @@ First login creates the admin account through the web UI — no CLI step require
 
 ## 5. Gotchas
 
-**A) Admin setup is web UI only.** Unlike Linkding, there is no pre-flight secret or CLI
-step. Navigate to `https://uptime.jmarcelocarvalho.com` on first boot and create the admin
-account through the setup wizard before the instance is publicly reachable.
-
-**B) Filename typo on initial deploy.** The file was initially saved as `uptime-kumas.yaml`
+- **A WebSocket error on first load** meant the database setup wizard was not finished.
+- **Create the admin right away**, before the instance is reachable by others.
+- **CrowdSec** middleware was removed from the cluster; CrowdSec moved to the host.
+- **Filename typo on initial deploy.** The file was initially saved as `uptime-kumas.yaml`
 (extra `s`), which meant the first `kubectl apply` targeted the wrong path. Renamed with:
 
 ```bash
@@ -84,4 +83,8 @@ admin panel (monitor configuration, alert rules) requires login.
 - Explore Prometheus metrics export once that stack is deployed
 - Evaluate pinning to a specific node via `nodeSelector` once workload distribution
   across `kube001`/`kube002`/`kube003` is better understood
-- Migrate services to Helm as a progression when I need to upgrade it\
+- Migrate services to Helm as a progression when I need to upgrade it
+
+## 6. Backup before teardown
+
+Copy the volume; that is the only record of your monitors. See `ARCHIVE.md` for the volume copy procedure.

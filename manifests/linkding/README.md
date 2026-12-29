@@ -2,7 +2,7 @@
 
 ## 1. What it is
 
-Linkding is a self-hosted bookmark manager. The goal is a clean, searchable, tag-based
+Linkding is a self-hosted bookmark manager. The goal is a clean, searchable, tag-based 
 archive of useful links — documentation, tools, references — that lives on my own
 infrastructure rather than a third-party service.
 
@@ -64,31 +64,9 @@ env changes without a restart.
 
 ## 5. Gotchas
 
-**A) Wave ordering is what makes the ESO-first pattern safe.**
-The `linkding-secrets` ArgoCD Application is annotated with sync-wave `-1`
-and the workload Application with wave `1`. This ordering ensures the
-ExternalSecret exists and has materialized a K8s Secret before the pod
-tries to `envFrom` it. If wave ordering is broken, the pod will crashloop
-with a missing-secret error until ESO catches up.
-
-**B) No CrowdSec middleware on this ingress.**
-Unlike Gitea and Uptime Kuma, the Linkding ingress does not set the
-CrowdSec bouncer middleware annotation. Adding
-`traefik.ingress.kubernetes.io/router.middlewares: kube-system-crowdsec-bouncer@kubernetescrd`
-would align it with the other public services.
-
-**C) Replicas must stay at 1.**
-SQLite + `ReadWriteOnce` PVC means scaling beyond 1 replica will cause the
-second pod to fail to mount the volume. If HA is ever needed, migrating to
-PostgreSQL would be the path.
-
-**D) Migrated from hand-applied to GitOps on 2026-07-28.**
-Prior to that, the deployment lived in `linkding/linkding.yaml` at the repo
-root, was applied with `kubectl apply -f`, and the superuser secret was
-created imperatively via `kubectl create secret generic`. The migration
-replaced the imperative secret with an ExternalSecret, so the Vault path
-`secret/linkding` must be populated before the app is deployed to a fresh
-cluster.
+- **Fresh volume means a fresh database.** Populate the Vault path before deploying.
+- **One Application, no sync waves.** The pod may wait briefly until ESO creates the Secret.
+- **Migrated from `kubectl apply` to GitOps** on 2026-07-28.
 
 ## 6. Access model
 Publicly exposed via Traefik ingress (HTTPS). Login is required to access

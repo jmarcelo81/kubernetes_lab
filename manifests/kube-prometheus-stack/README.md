@@ -6,7 +6,9 @@ Prometheus & Grafana work in tandem as the core observability tool in IT analysi
 
 Prometheus is an open source monitoring system that scrapes real time metrics about CPU, RAM memory, disk utilization, request rates, kubernetes pods health and availability and so much more. 
 
-Grafana is a dashboard tool that allow users to create dashboards to visualize their data and their systems health. Additionally it's possible to use ConfigMap to store Grafana dashboard configurations in Kubernetes ConfigMaps
+Grafana is a dashboard tool that allow users to create dashboards to visualize their data and their systems health. Additionally it's possible to use ConfigMap to store Grafana dashboard configurations in Kubernetes ConfigMaps. 
+
+This is the Core observability. Prometheus scrapes node, pod and service metrics, Alertmanager handles alerts, Grafana shows dashboards.
 
 ## 2. Facts
 
@@ -67,21 +69,12 @@ VI. Verify in Prometheus → Status → Targets: Vault (single target), Gitea, f
 
 ## 5. Gotchas
 
-A) ServiceMonitor selectors match Service metadata labels, not pod selectors. A ServiceMonitor's selector.matchLabels matches the labels on the Service's metadata, not the pod selector inside the Service. The Gitea Service needed its own app: gitea metadata label to be discoverable. The spec.selector: app: gitea (which selects pods) is invisible to Prometheus. Missing metadata labels = zero targets, with no error anywhere.
-
-B) A 401 with a verified-matching token is a scrape-config problem, not a secret problem. Gitea's /metrics returned 401 even though the bearer token matched in all three places (both secrets and live in app.ini). 
-The cause was a missing authorization block on the ServiceMonitor — Prometheus was scraping with no auth header at all. Also note the nesting: name/key go under authorization.credentials, not directly under authorization.
-
-C) Vault exposes multiple services that share labels — watch for duplicate targets. Five Vault services share app.kubernetes.io/name: vault. Selecting on that alone matches four of them, all resolving to the same pod = duplicate targets. The vault-active: "true" label is unique to the vault-active service, and it's also the correct target since /v1/sys/metrics is only served by the active node.
-
-D) cert-manager finalize-404 and the backoff reset. A transient ACME finalize failure (404 Certificate not found) leaves the Order stuck in errored, and deleting the Order / CertificateRequest does not reset the exponential backoff timer. 
-Deleting the Certificate object itself lets the ingress-shim recreate it with a zeroed attempt counter, which forces a clean
-re-issue. (Node clock skew can cause the same finalize error, so timedatectl is worth a check if it recurs.)
-
-E) Check a community dashboard's datasource type before importing. Many older Grafana.com dashboards are built for InfluxDB or Graphite and are silently useless on a Prometheus stack.
-The import prompt asking for DS_INFLUXDB is the tell. Confirm the datasource type on the import screen is Prometheus before importing.
-
-F) Distroless images have no curl or wget (or neither). Endpoint verification differs per image: Vault's distroless image has wget but not curl; the Prometheus image has neither, so use a port-forward and query the API from the workstation instead of exec-ing into the pod.
+- **ServiceMonitor selectors match Service labels**, not pod selectors. No match means zero targets and no error.
+- **A 401 with a correct token** was a missing `authorization` block on the ServiceMonitor.
+- **Vault has several Services with shared labels.** Select `vault-active: "true"` to avoid duplicate targets. Vault also needs telemetry enabled (`vault/values.yaml`).
+- **A stuck ACME order:** delete the Certificate object to reset the backoff.
+- **Check a community dashboard's data source** before importing.
+- **Distroless images** may lack `curl`/`wget`; use a port-forward.
 
 ## 6. Access model
 
