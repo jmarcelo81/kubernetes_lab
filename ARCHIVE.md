@@ -47,3 +47,7 @@ Folders are named `pvc-<id>_<namespace>_<claim>`. Check free space first (`df -h
 - [ ] Open a few archives and test-restore at least Vaultwarden
 - [ ] `git push` everything, then tag it: `git tag k3s-final && git push origin k3s-final`
 - [ ] Set the GitHub repository to read-only (Settings → Archive)
+
+## 5. Repo Archived - December 29th
+
+- All 7 Nodes have been wiped. Proxmox will be installed on the 3 Dell R630 nodes and Ubuntu 26.04 on the 4 bare metal kubernetes worker nodes.
